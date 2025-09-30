@@ -1,11 +1,9 @@
-const key = require('./methods/Key.js');
-const data = require('./methods/Data');
-const helpers = require('./methods/Helpers.js');
-const product = require('./methods/Product.js');
+import Key from './methods/Key.js';
+import Data from './methods/Data.js';
+import Helpers from './methods/Helpers.js';
 
-module.exports = {
-    Key : key,
-    Helpers : helpers,
-    Data: data,
-    Product: product
+export {
+    Key,
+    Helpers,
+    Data
 }
