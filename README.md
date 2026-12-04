@@ -58,3 +58,8 @@ If you want to make sure that the license file is not too old, you can specify t
 var license = Helpers.LoadFromString(RSAPubKey, licenseString, 30);
 ```
 
+## Devolens License Server ML-DSA pilot
+
+On Node.js 24.7 or later with ML-DSA key and signature support, use `LicenseServerMlDsa.verifyLicense` with the response JSON, pinned public key PEM, product ID and license key.
+
+Request the pilot format from the on-premises License Server with `LicenseFormat=MLDsaV1` on the form POST to `Activate` or `GetKey`. Apply the application's machine, lease and expiry rules to the authenticated claims. Existing RSA requests use the established SDK methods.
