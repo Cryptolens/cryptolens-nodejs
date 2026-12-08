@@ -8,5 +8,8 @@ module.exports = {
     Helpers : helpers,
     Data: data,
     Product: product,
-    LicenseServerMlDsa: require('./methods/LicenseServerMlDsa.js')
+    LicenseServerMlDsa: require('./methods/LicenseServerMlDsa.js'),
+    get OfflineUsageMlKem() {
+        return require('./methods/OfflineUsageMlKem.js');
+    }
 }
