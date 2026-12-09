@@ -75,9 +75,3 @@ These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and ve
 Call `LicenseServerMlDsa.verifyActivationFile` with the downloaded `.skm` path, the trusted publisher public key in SubjectPublicKeyInfo PEM, the expected product ID, and the expected license key. The file loader accepts files up to 8 MiB and returns the verified license claims.
 
 For a response signed by a local License Server, use `LicenseServerMlDsa.verifyLicense` with the trusted License Server response public key. If the server forwards a hosted response, verify it with the trusted publisher public key. Apply the application's expiry, machine, and lease rules to the authenticated claims.
-
-## ML-KEM offline usage uploads
-
-Use Node.js 24 with native ML-KEM support. Call `OfflineUsageMlKem.createUpload(publicKeyPem, productId, licenseKey, batchId, entries)` with entries such as `{ dataObjectId: 123n, increment: 2 }`. Pass the result to `await OfflineUsageMlKem.uploadValues(token, upload)`. Use a `bigint` for IDs beyond JavaScript's safe integer range.
-
-Copy the offline usage encryption public key from the Devolens Security page. Use a new nonzero UUID for each batch of 1 to 1000 counter updates and keep the prepared upload for retries. Each entry contains a data object ID and a signed increment. Uploads go to the hosted API over HTTPS and require a token with the applicable increment or decrement scope. Check the API result and retain the batch until Devolens confirms success.
