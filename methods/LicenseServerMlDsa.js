@@ -1,4 +1,4 @@
-const { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } = require('crypto');
+const { createHash, createPublicKey, verify } = require('crypto');
 const { TextDecoder } = require('util');
 const fs = require('fs');
 
@@ -95,89 +95,6 @@ function verifyActivationFile(path, trustedPublisherKeyPem, productId, licenseKe
     }
 }
 
-const delegatedFormat = 'MLDsaLicenseKeysV1';
-const delegatedContext = Buffer.from('DevolensDelegatedAccessTokenV1');
-
-function beginDelegatedLogin(parentToken, machineCode, appName, expires) {
-    const [tokenId] = JSON.parse(Buffer.from(parentToken, 'base64').toString('utf8'));
-    if (!/^[1-9][0-9]*$/.test(String(tokenId)) || Number(tokenId) > 2147483647 ||
-        typeof machineCode !== 'string' || !machineCode || typeof appName !== 'string' || !appName ||
-        !Number.isInteger(expires) || expires <= 0) {
-        throw new TypeError('Invalid delegated authorization settings.');
-    }
-
-    const { publicKey, privateKey } = generateKeyPairSync('ml-dsa-44');
-    const rawPublic = publicKey.export({ format: 'raw-public' });
-    const authorizationToken = randomBytes(30).toString('base64');
-    const approvalUrl = new URL('https://app.cryptolens.io/User/AuthorizeApp');
-    approvalUrl.search = new URLSearchParams({
-        Algorithm: '1', TokenId: String(tokenId), MachineCode: machineCode,
-        VendorAppName: appName, Expires: String(expires), PublicKey: rawPublic.toString('base64'),
-        AuthorizationToken: authorizationToken, Scope: JSON.stringify({ GetLicenseKeys: true })
-    });
-
-    let redeeming = false;
-    let consumed = false;
-    async function complete() {
-        if (redeeming || consumed) throw new Error('This approval is being redeemed or was already used.');
-        redeeming = true;
-        try {
-            const response = await delegatedRequest('auth/GetChallenge', parentToken, { AuthorizationToken: authorizationToken });
-            if (response.result === 1 && response.message === 'The authorization request could not be found.') return null;
-            if (response.result !== 0 || response.algorithm !== 1) throw new Error('Invalid ML-DSA approval challenge.');
-            const challenge = decodeBase64(response.challenge);
-            if (challenge.length !== 30) throw new Error('Invalid ML-DSA approval challenge.');
-
-            const timestamp = Math.floor(Date.now() / 1000);
-            const payload = Buffer.alloc(38);
-            challenge.copy(payload);
-            payload.writeBigInt64LE(BigInt(timestamp), 30);
-            const signature = sign(null, payload, { key: privateKey, context: delegatedContext });
-            const result = await delegatedRequest('auth/GetToken', parentToken, {
-                AuthorizationToken: authorizationToken, Date: String(timestamp), SignedChallenge: signature.toString('base64')
-            });
-            if (result.result !== 0 || typeof result.token !== 'string' || !result.token) {
-                throw new Error('Delegated authorization failed.');
-            }
-            consumed = true;
-            return result.token;
-        } finally {
-            redeeming = false;
-        }
-    }
-
-    return { approvalUrl: approvalUrl.href, complete };
-}
-
-async function delegatedRequest(endpoint, token, fields) {
-    const response = await fetch('https://api.cryptolens.io/api/' + endpoint, {
-        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15000),
-        body: new URLSearchParams({ ...fields, token })
-    });
-    if (!response.ok) throw new Error('The delegated request failed.');
-    return response.json();
-}
-
-function verifyDelegatedLicenses(response, trustedPublisherKeyPem, machineCode) {
-    const claims = verifyEnvelope(response, trustedPublisherKeyPem, delegatedFormat);
-    const now = Math.floor(Date.now() / 1000);
-    if (!Number.isSafeInteger(claims.signDate) || claims.signDate < now - 300 || claims.signDate > now + 30 ||
-        !Array.isArray(claims.activatedMachineCodes) || !claims.activatedMachineCodes.every(code => typeof code === 'string') ||
-        (claims.activatedMachineCodes.length && !claims.activatedMachineCodes.includes(machineCode)) ||
-        !Array.isArray(claims.licenses) || !claims.licenses.every(license => license &&
-            Number.isInteger(license.ProductId) && license.ProductId > 0 &&
-            typeof license.Key === 'string' && license.Key.trim())) {
-        throw new Error('Invalid or unauthorized signed license collection.');
-    }
-    return claims.licenses;
-}
-
-async function getDelegatedLicenses(token, trustedPublisherKeyPem, machineCode) {
-    const response = await delegatedRequest('user/GetLicenseKeys', token, { MachineCode: machineCode, LicenseFormat: licenseFormat });
-    return verifyDelegatedLicenses(response, trustedPublisherKeyPem, machineCode);
-}
-
 module.exports = {
-    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey,
-    beginDelegatedLogin, getDelegatedLicenses, verifyDelegatedLicenses
+    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey
 };

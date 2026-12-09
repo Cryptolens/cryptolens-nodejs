@@ -76,13 +76,6 @@ Call `LicenseServerMlDsa.verifyActivationFile` with the downloaded `.skm` path, 
 
 For a response signed by a local License Server, use `LicenseServerMlDsa.verifyLicense` with the trusted License Server response public key. If the server forwards a hosted response, verify it with the trusted publisher public key. Apply the application's expiry, machine, and lease rules to the authenticated claims.
 
-## ML-DSA delegated login
-
-Use `LicenseServerMlDsa.beginDelegatedLogin(parentToken, machineCode, appName, expires)` on Node.js 24.15 or newer with ML-DSA context and raw-public-key support. Open `approvalUrl` in the user's browser, then call `complete()` until it returns a token. It returns `null` while approval is pending. Call `getDelegatedLicenses(token, publisherPublicKeyPem, machineCode)` with the publisher key obtained separately.
-
-Use a parent token authorized for delegated login. The approval opens in the user's browser, and only the requested GetLicenseKeys scope is included. The verified collection covers the license claims, authorized machines, and signing time. Existing RSA licensing calls keep their current behavior.
-
-
 ## ML-KEM offline usage uploads
 
 Use Node.js 24 with native ML-KEM support. Call `OfflineUsageMlKem.createUpload(publicKeyPem, productId, licenseKey, batchId, entries)` with entries such as `{ dataObjectId: 123n, increment: 2 }`. Pass the result to `await OfflineUsageMlKem.uploadValues(token, upload)`. Use a `bigint` for IDs beyond JavaScript's safe integer range.
