@@ -12,9 +12,10 @@ async function getHostedKey(token, trustedPublisherKeyPem, productId, licenseKey
     return requestHosted('GetKey', token, trustedPublisherKeyPem, productId, licenseKey, {});
 }
 
-async function requestHosted(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters) {
+async function requestHosted(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters,
+    serverUrl = 'https://api.cryptolens.io') {
     const helpers = require('../internal/HelperMethods.js');
-    const response = await helpers.CallAPI(`https://api.cryptolens.io/api/key/${action}`, {
+    const response = await helpers.CallAPI(`${serverUrl}/api/key/${action}`, {
         ...parameters,
         token,
         ProductId: productId,
@@ -42,7 +43,11 @@ function verifyEnvelope(response, trustedPublicKeyPem, format) {
 
     const payload = decodeBase64(response.signedPayload);
     const signature = decodeBase64(response.signature);
-    const key = createPublicKey(trustedPublicKeyPem);
+    const textKey = typeof trustedPublicKeyPem === 'string' || Buffer.isBuffer(trustedPublicKeyPem)
+        ? trustedPublicKeyPem.toString().trim() : null;
+    const key = textKey !== null && !textKey.includes('-----BEGIN ')
+        ? createPublicKey({ key: decodeBase64(textKey), type: 'spki', format: 'der' })
+        : createPublicKey(trustedPublicKeyPem);
     if (key.asymmetricKeyType !== 'ml-dsa-44' || !verify(null, payload, key, signature)) {
         throw new Error('The ML-DSA signature is invalid.');
     }
@@ -96,5 +101,5 @@ function verifyActivationFile(path, trustedPublisherKeyPem, productId, licenseKe
 }
 
 module.exports = {
-    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey
+    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey, requestHosted
 };
