@@ -7,5 +7,6 @@ module.exports = {
     Key : key,
     Helpers : helpers,
     Data: data,
-    Product: product
+    Product: product,
+    LicenseServerMlDsa: require('./methods/LicenseServerMlDsa.js')
 }

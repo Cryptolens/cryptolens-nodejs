@@ -58,3 +58,36 @@ If you want to make sure that the license file is not too old, you can specify t
 var license = Helpers.LoadFromString(RSAPubKey, licenseString, 30);
 ```
 
+## Devolens License Server ML-DSA pilot
+
+On Node.js 24.7 or later with ML-DSA key and signature support, use `LicenseServerMlDsa.verifyLicense` with the response JSON, pinned public key PEM, product ID and license key.
+
+Request the pilot format from the on-premises License Server with `LicenseFormat=MLDsaV1` on the form POST to `Activate` or `GetKey`. Apply the application's machine, lease and expiry rules to the authenticated claims. Existing RSA requests use the established SDK methods.
+
+## Hosted ML-DSA licenses
+
+Use `LicenseServerMlDsa.activateHosted(token, publisherKeyPem, productId, licenseKey, machineCode)` and `LicenseServerMlDsa.getHostedKey(token, publisherKeyPem, productId, licenseKey)`.
+
+These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and verify the response using your trusted publisher public key before returning claims. Use GetKey to retrieve license state without activating a device. Your application still applies its license policy to the verified claims.
+
+## Choose the signature algorithm in configuration
+
+The configured Activate and GetKey methods return verified claims. RSA is the default and uses `RSAKeyValue` XML. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
+
+The example reads the public key from an environment string. Set the token, license key, machine code and product ID for your application. For on-premises licensing, set `serverUrl` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
+
+```javascript
+const { Key } = require('cryptolens');
+
+const client = Key.withSigning({ publicKey: process.env.DEVOLENS_PUBLIC_KEY, signatureAlgorithm: 'ml-dsa-44' });
+const token = process.env.DEVOLENS_TOKEN;
+const key = process.env.DEVOLENS_LICENSE_KEY;
+const claims = await client.activate(token, 1234, key, machineCode);
+const current = await client.getKey(token, 1234, key);
+```
+
+### Verifying ML-DSA activation files
+
+Call `LicenseServerMlDsa.verifyActivationFile` with the downloaded `.skm` path, the trusted publisher public key in SubjectPublicKeyInfo PEM, the expected product ID, and the expected license key. The file loader accepts files up to 8 MiB and returns the verified license claims.
+
+For a response signed by a local License Server, use `LicenseServerMlDsa.verifyLicense` with the trusted License Server response public key. If the server forwards a hosted response, verify it with the trusted publisher public key. Apply the application's expiry, machine, and lease rules to the authenticated claims.

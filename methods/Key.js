@@ -3,6 +3,45 @@ const helpers = require('../internal/HelperMethods.js');
 
 module.exports = class Key {
 
+    static withSigning({ publicKey, signatureAlgorithm = 'rsa', serverUrl = 'https://api.cryptolens.io' }) {
+        if (!['rsa', 'ml-dsa-44'].includes(signatureAlgorithm)) {
+            throw new RangeError('Unknown license signature algorithm.');
+        }
+        const address = new URL(serverUrl);
+        if (!['http:', 'https:'].includes(address.protocol) || address.username || address.password ||
+            address.search || address.hash) {
+            throw new TypeError('Supply an HTTP or HTTPS License Server base URL.');
+        }
+        const baseUrl = address.href.replace(/\/$/, '');
+        const mldsa = require('./LicenseServerMlDsa.js');
+
+        async function request(action, token, productId, licenseKey, parameters) {
+            if (signatureAlgorithm === 'ml-dsa-44') {
+                return mldsa.requestHosted(action, token, publicKey, productId, licenseKey, parameters, baseUrl);
+            }
+            const response = await helpers.CallAPI(`${baseUrl}/api/key/${action}`, {
+                ...parameters, token, ProductId: productId, Key: licenseKey, Sign: true,
+                SignMethod: 1, ModelVersion: 3
+            });
+            if (helpers.GetValueCaseInsensitive(response, 'result') !== 0 ||
+                !helpers.VerifySignature(response, publicKey)) {
+                throw new Error('The RSA license signature is invalid.');
+            }
+            const claims = JSON.parse(Buffer.from(helpers.GetValueCaseInsensitive(response, 'licenseKey'), 'base64'));
+            if (claims.ProductId !== productId || claims.Key !== licenseKey) {
+                throw new Error('The signed license claims do not match the request.');
+            }
+            return claims;
+        }
+
+        return {
+            activate: (token, productId, key, machineCode = '', floatingTimeInterval = 0) =>
+                request('Activate', token, productId, key,
+                    { MachineCode: machineCode, FloatingTimeInterval: floatingTimeInterval }),
+            getKey: (token, productId, key) => request('GetKey', token, productId, key, {})
+        };
+    }
+
     static Activate(token, rsaPubKey, ProductId, Key, MachineCode = "", FriendlyName = "", FieldsToReturn = 0, Metadata = false, FloatingTimeInterval = 0, MaxOverdraft = 0, LicenseServerUrl = "https://api.cryptolens.io") {
         return new Promise(async (resolve, reject) => {
             try {
