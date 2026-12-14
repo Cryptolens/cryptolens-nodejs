@@ -78,7 +78,7 @@ in the existing `rsaPubKey` argument. `Helpers.SaveAsString` and
 
 The configured Activate and GetKey methods return verified claims. RSA is the default and uses `RSAKeyValue` XML. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
 
-The example reads the public key from an environment string. Set the token, license key, machine code and product ID for your application. For on-premises licensing, set `serverUrl` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
+Replace the example strings with your trusted public key, access token, and license key. Set the machine code and product ID for your application. For on-premises licensing, set `serverUrl` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
 
 The existing `Key` methods and `Helpers.LoadFromString` select the algorithm from the trusted key. Use RSA XML for RSA or the PEM or one-line public key for ML-DSA-44. Run this snippet inside an async function. The offline loader verifies the signature. Check its result and compare the signed product ID and license key to the expected values.
 
@@ -88,9 +88,9 @@ Call the operation you need. Activate can assign a device, GetKey reads the lice
 const { readFileSync } = require('node:fs');
 const { Key, Helpers } = require('cryptolens');
 
-const publicKey = process.env.DEVOLENS_PUBLIC_KEY;
-const token = process.env.DEVOLENS_TOKEN;
-const key = process.env.DEVOLENS_LICENSE_KEY;
+const publicKey = "YOUR_ONE_LINE_ML_DSA_44_PUBLIC_KEY";
+const token = "YOUR_ACTIVATE_AND_GET_KEY_ACCESS_TOKEN";
+const key = "YOUR_LICENSE_KEY";
 const productId = 1234;
 
 const activated = await Key.Activate(token, publicKey, productId, key, machineCode);
