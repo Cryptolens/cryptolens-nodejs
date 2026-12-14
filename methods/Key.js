@@ -1,5 +1,6 @@
 const got = require('got');
 const helpers = require('../internal/HelperMethods.js');
+const mldsa = require('./LicenseServerMlDsa.js');
 
 module.exports = class Key {
 
@@ -13,7 +14,6 @@ module.exports = class Key {
             throw new TypeError('Supply an HTTP or HTTPS License Server base URL.');
         }
         const baseUrl = address.href.replace(/\/$/, '');
-        const mldsa = require('./LicenseServerMlDsa.js');
 
         async function request(action, token, productId, licenseKey, parameters) {
             if (signatureAlgorithm === 'ml-dsa-44') {
@@ -43,6 +43,11 @@ module.exports = class Key {
     }
 
     static Activate(token, rsaPubKey, ProductId, Key, MachineCode = "", FriendlyName = "", FieldsToReturn = 0, Metadata = false, FloatingTimeInterval = 0, MaxOverdraft = 0, LicenseServerUrl = "https://api.cryptolens.io") {
+        if (!mldsa.usesLegacyRsa(rsaPubKey)) {
+            return mldsa.requestVerifiedLicense('Activate', token, rsaPubKey, ProductId, Key, {
+                MachineCode, FriendlyName, FieldsToReturn, Metadata, FloatingTimeInterval, MaxOverdraft
+            }, LicenseServerUrl);
+        }
         return new Promise(async (resolve, reject) => {
             try {
                 const formBody = {
@@ -94,6 +99,11 @@ module.exports = class Key {
     }
 
     static GetKey(token, rsaPubKey, ProductId, Key, FieldsToReturn = 0, Metadata = false, LicenseServerUrl = "https://api.cryptolens.io") {
+        if (!mldsa.usesLegacyRsa(rsaPubKey)) {
+            return mldsa.requestVerifiedLicense('GetKey', token, rsaPubKey, ProductId, Key, {
+                FieldsToReturn, Metadata
+            }, LicenseServerUrl);
+        }
 
         return new Promise((resolve, reject) => {
             (async () => {

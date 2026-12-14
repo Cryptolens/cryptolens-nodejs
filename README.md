@@ -72,18 +72,30 @@ These methods send `LicenseFormat=MLDsaV1` to `https://api.cryptolens.io` and ve
 
 ## Choose the signature algorithm in configuration
 
+Existing `Key.Activate` and `Key.GetKey` calls also accept ML-DSA public keys
+in the existing `rsaPubKey` argument. `Helpers.SaveAsString` and
+`Helpers.LoadFromString` use the matching signature format for saved responses.
+
 The configured Activate and GetKey methods return verified claims. RSA is the default and uses `RSAKeyValue` XML. To use ML-DSA-44, supply the trusted public key as a PEM string or a single line of standard Base64 containing its DER SubjectPublicKeyInfo, without the PEM header and footer. The existing ML-DSA verification helpers accept both key encodings.
 
 The example reads the public key from an environment string. Set the token, license key, machine code and product ID for your application. For on-premises licensing, set `serverUrl` to the local License Server address, such as `http://licenses.internal:8080`. Use the publisher key for hosted or relayed signatures and the server response key for locally signed licenses. Apply the application's machine, expiry and lease policy after verification.
 
-```javascript
-const { Key } = require('cryptolens');
+The existing `Key` methods and `Helpers.LoadFromString` select the algorithm from the trusted key. Use RSA XML for RSA or the PEM or one-line public key for ML-DSA-44. Run this snippet inside an async function. The offline loader verifies the signature. Check its result and compare the signed product ID and license key to the expected values.
 
-const client = Key.withSigning({ publicKey: process.env.DEVOLENS_PUBLIC_KEY, signatureAlgorithm: 'ml-dsa-44' });
+Call the operation you need. Activate can assign a device, GetKey reads the license, and loading a file works offline.
+
+```javascript
+const { readFileSync } = require('node:fs');
+const { Key, Helpers } = require('cryptolens');
+
+const publicKey = process.env.DEVOLENS_PUBLIC_KEY;
 const token = process.env.DEVOLENS_TOKEN;
 const key = process.env.DEVOLENS_LICENSE_KEY;
-const claims = await client.activate(token, 1234, key, machineCode);
-const current = await client.getKey(token, 1234, key);
+const productId = 1234;
+
+const activated = await Key.Activate(token, publicKey, productId, key, machineCode);
+const current = await Key.GetKey(token, publicKey, productId, key);
+const loaded = Helpers.LoadFromString(publicKey, readFileSync('license.skm', 'utf8'));
 ```
 
 ### Verifying ML-DSA activation files

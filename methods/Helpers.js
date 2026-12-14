@@ -1,6 +1,7 @@
 const helpers = require('../internal/HelperMethods.js');
 const { execSync } = require("child_process");
 const crypto = require('crypto');
+const mldsa = require('./LicenseServerMlDsa.js');
 
 
 module.exports = class Helpers {
@@ -31,6 +32,15 @@ module.exports = class Helpers {
     static LoadFromString(rsaPubKey, string, signatureExpirationInterval = 0) {
         try {
             const response = JSON.parse(string);
+            if (!mldsa.usesLegacyRsa(rsaPubKey)) {
+                const license = mldsa.loadVerifiedLicense(response, rsaPubKey);
+                if (signatureExpirationInterval > 0 &&
+                    (!Number.isSafeInteger(license.SignDate) ||
+                        Date.now() > (license.SignDate + signatureExpirationInterval * 86400) * 1000)) {
+                    return null;
+                }
+                return license;
+            }
 
             if (helpers.VerifySignature(response, rsaPubKey)) {
                 const licenseKey = JSON.parse(Buffer.from(helpers.GetValueCaseInsensitive(response,"licenseKey"), 'base64').toString("utf-8"));

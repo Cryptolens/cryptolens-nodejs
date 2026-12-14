@@ -3,6 +3,9 @@ const { TextDecoder } = require('util');
 const fs = require('fs');
 
 const licenseFormat = 'MLDsaV1';
+const signingProfiles = new Map([
+    ['ml-dsa-44', { algorithm: 'ML-DSA-44', format: licenseFormat }]
+]);
 
 async function activateHosted(token, trustedPublisherKeyPem, productId, licenseKey, machineCode = '') {
     return requestHosted('Activate', token, trustedPublisherKeyPem, productId, licenseKey, { MachineCode: machineCode });
@@ -14,20 +17,41 @@ async function getHostedKey(token, trustedPublisherKeyPem, productId, licenseKey
 
 async function requestHosted(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters,
     serverUrl = 'https://api.cryptolens.io') {
+    const license = await requestVerifiedLicense(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters, serverUrl);
+    const { RawResponse, ...claims } = license;
+    return claims;
+}
+
+async function requestVerifiedLicense(action, token, trustedPublicKey, productId, licenseKey, parameters, serverUrl) {
+    const { key, profile } = readSigningKey(trustedPublicKey);
     const helpers = require('../internal/HelperMethods.js');
     const response = await helpers.CallAPI(`${serverUrl}/api/key/${action}`, {
         ...parameters,
         token,
         ProductId: productId,
         Key: licenseKey,
-        LicenseFormat: licenseFormat
+        LicenseFormat: profile.format
     });
-    return verifyLicense(JSON.stringify(response), trustedPublisherKeyPem, productId, licenseKey);
+    const claims = matchClaims(verifyEnvelope(response, key, profile), productId, licenseKey);
+    return { ...claims, RawResponse: response };
 }
 
 // Verify the signature before exposing claims. Apply machine, expiry and lease policy separately.
 function verifyLicense(responseJson, trustedPublicKeyPem, productId, licenseKey) {
-    const signed = verifyEnvelope(JSON.parse(responseJson), trustedPublicKeyPem, licenseFormat);
+    const { key, profile } = readSigningKey(trustedPublicKeyPem);
+    return matchClaims(verifyEnvelope(JSON.parse(responseJson), key, profile), productId, licenseKey);
+}
+
+function loadVerifiedLicense(response, trustedPublicKey) {
+    const { key, profile } = readSigningKey(trustedPublicKey);
+    const { license } = verifyEnvelope(response, key, profile);
+    if (!license || !Number.isInteger(license.ProductId) || typeof license.Key !== 'string') {
+        throw new Error('The signed license claims are invalid.');
+    }
+    return { ...license, RawResponse: response };
+}
+
+function matchClaims(signed, productId, licenseKey) {
     const claims = signed.license;
     if (!claims || !Number.isInteger(claims.ProductId) || claims.ProductId !== productId ||
         typeof claims.Key !== 'string' || claims.Key !== licenseKey) {
@@ -36,25 +60,35 @@ function verifyLicense(responseJson, trustedPublicKeyPem, productId, licenseKey)
     return claims;
 }
 
-function verifyEnvelope(response, trustedPublicKeyPem, format) {
+function usesLegacyRsa(publicKey) {
+    return typeof publicKey === 'string' && publicKey.trimStart().startsWith('<');
+}
+
+function readSigningKey(trustedPublicKeyPem) {
+    const textKey = typeof trustedPublicKeyPem === 'string' || Buffer.isBuffer(trustedPublicKeyPem)
+        ? trustedPublicKeyPem.toString().trim() : null;
+    const key = textKey !== null && !textKey.includes('-----BEGIN ')
+        ? createPublicKey({ key: decodeBase64(textKey), type: 'spki', format: 'der' })
+        : createPublicKey(trustedPublicKeyPem);
+    const profile = signingProfiles.get(key.asymmetricKeyType);
+    if (!profile) throw new Error('The public key algorithm is unsupported.');
+    return { key, profile };
+}
+
+function verifyEnvelope(response, key, profile) {
     if (response.result !== 0 || !response.signedPayload || !response.signature) {
         throw new Error(response.message || 'The response does not contain an ML-DSA license.');
     }
 
     const payload = decodeBase64(response.signedPayload);
     const signature = decodeBase64(response.signature);
-    const textKey = typeof trustedPublicKeyPem === 'string' || Buffer.isBuffer(trustedPublicKeyPem)
-        ? trustedPublicKeyPem.toString().trim() : null;
-    const key = textKey !== null && !textKey.includes('-----BEGIN ')
-        ? createPublicKey({ key: decodeBase64(textKey), type: 'spki', format: 'der' })
-        : createPublicKey(trustedPublicKeyPem);
-    if (key.asymmetricKeyType !== 'ml-dsa-44' || !verify(null, payload, key, signature)) {
+    if (!verify(null, payload, key, signature)) {
         throw new Error('The ML-DSA signature is invalid.');
     }
 
     const keyId = createHash('sha256').update(key.export({ type: 'spki', format: 'der' })).digest('hex');
     const signed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(payload));
-    if (signed.format !== format || signed.algorithm !== 'ML-DSA-44' || signed.keyId !== keyId) {
+    if (signed.format !== profile.format || signed.algorithm !== profile.algorithm || signed.keyId !== keyId) {
         throw new Error('The signed ML-DSA format or key identifier is invalid.');
     }
     return signed;
@@ -101,5 +135,6 @@ function verifyActivationFile(path, trustedPublisherKeyPem, productId, licenseKe
 }
 
 module.exports = {
-    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey, requestHosted
+    licenseFormat, verifyLicense, verifyActivationFile, activateHosted, getHostedKey, requestHosted,
+    usesLegacyRsa, requestVerifiedLicense, loadVerifiedLicense
 };
