@@ -1,6 +1,7 @@
 const { createHash, createPublicKey, verify } = require('crypto');
 const { TextDecoder } = require('util');
 const fs = require('fs');
+const helpers = require('../internal/HelperMethods.js');
 
 const licenseFormat = 'MLDsaV1';
 const signingProfiles = new Map([
@@ -17,14 +18,11 @@ async function getHostedKey(token, trustedPublisherKeyPem, productId, licenseKey
 
 async function requestHosted(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters,
     serverUrl = 'https://api.cryptolens.io') {
-    const license = await requestVerifiedLicense(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters, serverUrl);
-    const { RawResponse, ...claims } = license;
-    return claims;
+    return requestVerifiedLicense(action, token, trustedPublisherKeyPem, productId, licenseKey, parameters, serverUrl);
 }
 
 async function requestVerifiedLicense(action, token, trustedPublicKey, productId, licenseKey, parameters, serverUrl) {
     const { key, profile } = readSigningKey(trustedPublicKey);
-    const helpers = require('../internal/HelperMethods.js');
     const response = await helpers.CallAPI(`${serverUrl}/api/key/${action}`, {
         ...parameters,
         token,
@@ -32,14 +30,16 @@ async function requestVerifiedLicense(action, token, trustedPublicKey, productId
         Key: licenseKey,
         LicenseFormat: profile.format
     });
-    const claims = matchClaims(verifyEnvelope(response, key, profile), productId, licenseKey);
+    const { license } = verifyEnvelope(response, key, profile);
+    const claims = helpers.CheckRequest(license, productId, licenseKey);
     return { ...claims, RawResponse: response };
 }
 
 // Verify the signature before exposing claims. Apply machine, expiry and lease policy separately.
 function verifyLicense(responseJson, trustedPublicKeyPem, productId, licenseKey) {
     const { key, profile } = readSigningKey(trustedPublicKeyPem);
-    return matchClaims(verifyEnvelope(JSON.parse(responseJson), key, profile), productId, licenseKey);
+    const { license } = verifyEnvelope(JSON.parse(responseJson), key, profile);
+    return helpers.CheckRequest(license, productId, licenseKey);
 }
 
 function loadVerifiedLicense(response, trustedPublicKey) {
@@ -49,15 +49,6 @@ function loadVerifiedLicense(response, trustedPublicKey) {
         throw new Error('The signed license claims are invalid.');
     }
     return { ...license, RawResponse: response };
-}
-
-function matchClaims(signed, productId, licenseKey) {
-    const claims = signed.license;
-    if (!claims || !Number.isInteger(claims.ProductId) || claims.ProductId !== productId ||
-        typeof claims.Key !== 'string' || claims.Key !== licenseKey) {
-        throw new Error('The signed license claims do not match the request.');
-    }
-    return claims;
 }
 
 function usesLegacyRsa(publicKey) {
@@ -76,12 +67,14 @@ function readSigningKey(trustedPublicKeyPem) {
 }
 
 function verifyEnvelope(response, key, profile) {
-    if (response.result !== 0 || !response.signedPayload || !response.signature) {
-        throw new Error(response.message || 'The response does not contain an ML-DSA license.');
+    const result = helpers.GetValueCaseInsensitive(response, 'result');
+    if (result !== 0 && result !== '0') {
+        throw new Error(helpers.GetValueCaseInsensitive(response, 'message') ||
+            'The response does not contain an ML-DSA license.');
     }
 
-    const payload = decodeBase64(response.signedPayload);
-    const signature = decodeBase64(response.signature);
+    const payload = decodeBase64(helpers.GetValueCaseInsensitive(response, 'signedPayload'));
+    const signature = decodeBase64(helpers.GetValueCaseInsensitive(response, 'signature'));
     if (!verify(null, payload, key, signature)) {
         throw new Error('The ML-DSA signature is invalid.');
     }
