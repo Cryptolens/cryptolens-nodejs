@@ -1,6 +1,10 @@
-# Cryptolens Client API for Node.js
+# Devolens Node.js SDK for Software Licensing
 
-This library contains helper methods to verify licenses in Node.js.
+[Devolens](https://devolens.com/) (formerly Cryptolens) helps you activate license keys and verify licenses in your Node.js applications.
+
+For example, if your customer runs your application on a computer with intermittent internet access, you can save the signed license after activation and verify it locally the next time the application starts.
+
+You decide how often the application needs to reconnect. The [offline example](#offline-activation-savingloading-licenses) shows how to accept a signed response for up to 30 days. You still need to check the license expiry date separately.
 
 ## Installation
 
